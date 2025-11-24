@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MutualMatch</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 400px; margin: 0 auto; }
+        .header { 
+            text-align: center; 
+            color: white; 
+            margin-bottom: 30px;
+        }
+        .header h1 { font-size: 28px; margin-bottom: 10px; }
+        .subtitle { font-size: 16px; opacity: 0.9; }
+        .card { 
+            background: white; 
+            border-radius: 20px; 
+            padding: 25px; 
+            margin-bottom: 20px; 
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            transform: translateY(0);
+            transition: all 0.3s ease;
+        }
+        .card:hover { transform: translateY(-5px); }
+        .photo { 
+            width: 100%; 
+            height: 280px; 
+            object-fit: cover; 
+            border-radius: 16px; 
+            margin-bottom: 20px;
+        }
+        .name { 
+            font-size: 26px; 
+            font-weight: bold; 
+            margin-bottom: 8px; 
+            color: #333;
+        }
+        .info { 
+            color: #666; 
+            font-size: 16px; 
+            margin-bottom: 12px;
+        }
+        .mutual { 
+            background: linear-gradient(45deg, #4CAF50, #45a049);
+            color: white; 
+            padding: 12px 20px; 
+            border-radius: 25px; 
+            font-weight: bold; 
+            text-align: center;
+            margin-bottom: 25px;
+        }
+        .buttons { display: flex; gap: 15px; }
+        button { 
+            flex: 1; 
+            padding: 18px; 
+            border: none; 
+            border-radius: 15px; 
+            font-size: 18px; 
+            font-weight: bold; 
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .like { background: #ff6b6b; color: white; }
+        .like:hover { background: #ff5252; transform: scale(1.05); }
+        .skip { background: #e0e0e0; color: #666; }
+        .skip:hover { background: #d0d0d0; transform: scale(1.05); }
+        .no-matches { 
+            text-align: center; 
+            color: white; 
+            padding: 40px 20px;
+        }
+        .phone-input { 
+            background: white; 
+            padding: 20px; 
+            border-radius: 15px; 
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .phone-input input { 
+            width: 100%; 
+            padding: 15px; 
+            border: 2px solid #e0e0e0; 
+            border-radius: 10px; 
+            font-size: 18px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>👥 MutualMatch</h1>
+            <p class="subtitle">Знакомства через общих друзей</p>
+        </div>
+        
+        <div id="app"></div>
+    </div>
+
+    <script>
+        // Инициализация Telegram Web App
+        Telegram.WebApp.ready();
+        Telegram.WebApp.expand();
+
+        // База данных (в реальности - Firebase)
+        const usersDB = [
+            { id: 1, name: 'Анна', age: 25, city: 'Москва', photo: 'https://i.pravatar.cc/400?img=1', phone: '+7 900 123-45-67', contacts: ['+7 900 987-65-43'] },
+            { id: 2, name: 'Мария', age: 23, city: 'СПб', photo: 'https://i.pravatar.cc/400?img=5', phone: '+7 911 234-56-78', contacts: ['+7 900 987-65-43'] },
+            { id: 3, name: 'Елена', age: 27, city: 'Москва', photo: 'https://i.pravatar.cc/400?img=9', phone: '+7 900 345-67-89', contacts: ['+7 900 111-22-33'] },
+            { id: 4, name: 'София', age: 24, city: 'Екатеринбург', photo: 'https://i.pravatar.cc/400?img=3', phone: '+7 912 456-78-90', contacts: ['+7 900 111-22-33'] },
+            { id: 5, name: 'Дарья', age: 26, city: 'Москва', photo: 'https://i.pravatar.cc/400?img=7', phone: '+7 900 567-89-01', contacts: ['+7 900 987-65-43', '+7 900 111-22-33'] }
+        ];
+
+        let currentUserPhone = '';
+        let currentIndex = 0;
+
+        // Получить контакты пользователя из Telegram
+        function getUserContacts() {
+            return ['+7 900 987-65-43', '+7 900 111-22-33']; // Симуляция контактов
+        }
+
+        function showPhoneInput() {
+            document.getElementById('app').innerHTML = `
+                <div class="card phone-input">
+                    <h2>📱 Введи свой номер</h2>
+                    <p>Мы проверим общих знакомых</p>
+                    <input type="tel" id="phoneInput" placeholder="+7 900 123 45 67" maxlength="16">
+                    <button onclick="setPhoneNumber()" style="background: #667eea; color: white; margin-top: 15px;">Продолжить</button>
+                </div>
+            `;
+        }
+
+        function setPhoneNumber() {
+            const phone = document.getElementById('phoneInput').value.replace(/[^+\d]/g, '');
+            if (phone.length > 9) {
+                currentUserPhone = phone;
+                showMatches();
+            } else {
+                alert('Введите корректный номер');
+            }
+        }
+
+        function findMutualMatches() {
+            const myContacts = getUserContacts();
+            return usersDB.filter(user => {
+                if (user.phone === currentUserPhone) return false;
+                
+                const commonFriends = user.contacts.filter(contact => 
+                    myContacts.includes(contact)
+                );
+                
+                user.mutualCount = commonFriends.length;
+                return user.mutualCount > 0;
+            });
+        }
+
+        function showMatches() {
+            const matches = findMutualMatches();
+            
+            if (matches.length === 0) {
+                document.getElementById('app').innerHTML = `
+                    <div class="card no-matches">
+                        <h2>😢 Нет рекомендаций</h2>
+                        <p>Добавь контакты в Telegram<br>или попробуй позже</p>
+                        <button onclick="showPhoneInput()" style="background: white; color: #667eea; margin-top: 20px; padding: 15px 30px;">Повторить</button>
+                    </div>
+                `;
+                return;
+            }
+
+            showCard(matches);
+        }
+
+        function showCard(matches) {
+            if (currentIndex >= matches.length) {
+                currentIndex = 0;
+            }
+
+            const user = matches[currentIndex];
+            document.getElementById('app').innerHTML = `
+                <div class="card">
+                    <img src="${user.photo}" class="photo" alt="${user.name}">
+                    <div class="name">${user.name}</div>
+                    <div class="info">${user.age} лет • ${user.city}</div>
+                    <div class="mutual">👥 ${user.mutualCount} общих знакомых</div>
+                    <div class="buttons">
+                        <button class="skip" onclick="nextCard(matches)">✕ Пропустить</button>
+                        <button class="like" onclick="likeUser('${user.phone}')">❤️ Лайк</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function nextCard(matches) {
+            currentIndex++;
+            Telegram.WebApp.HapticFeedback.impactOccurred('light');
+            showCard(matches);
+        }
+
+        function likeUser(phone) {
+            Telegram.WebApp.HapticFeedback.notificationOccurred('error');
+            Telegram.WebApp.showAlert(`❤️ Нравится ${phone}!\nСкоро будет взаимный лайк!`);
+            nextCard(findMutualMatches());
+        }
+
+        // Старт приложения
+        showPhoneInput();
+    </script>
+</body>
+</html>
